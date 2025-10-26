@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Mock Interview Assistant</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="container">
+    <h1>🎓 Mock Interview Assistant</h1>
+
+    <label>Subject of Interview</label>
+    <input id="subject" placeholder="e.g., Python, AWS, ML">
+
+    <label>Expertise Level</label>
+    <select id="level">
+      <option>Beginner</option>
+      <option selected>Intermediate</option>
+      <option>Expert</option>
+    </select>
+
+    <label>Specific Topics (optional)</label>
+    <input id="topics" placeholder="e.g., Decorators, EC2 vs Lambda">
+
+    <label>End Cue Keyword</label>
+    <input id="endCue" placeholder="e.g., stop" value="stop">
+
+    <div class="buttons">
+      <button id="startBtn">Start Interview</button>
+      <button id="stopBtn" disabled>Stop Interview</button>
+    </div>
+
+    <div id="status" class="status">Idle</div>
+
+    <div id="promptBox" class="promptBox"></div>
+
+    <div class="avatar-box">
+      <p>🧍 Avatar scene placeholder (3D model to be added later)</p>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>
