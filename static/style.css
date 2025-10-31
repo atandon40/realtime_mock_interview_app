@@ -74,10 +74,10 @@ button {
 
 .avatar-box {
   margin-top: 30px;
-  padding: 40px;
   background: #e5e7eb;
   border-radius: 12px;
   text-align: center;
   color: #4b5563;
   font-weight: 500;
+  height: 200px;
 }

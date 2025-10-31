@@ -4,8 +4,32 @@
   <meta charset="UTF-8" />
   <title>Mock Interview Assistant</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <!-- <script type="module" >
+    import * as THREE from "https://unpkg.com/three@0.165.0/build/three.module.js";
+    import { GLTFLoader } from "https://unpkg.com/three@0.165.0/examples/jsm/loaders/GLTFLoader.js";
+    //console.log("Three.js loaded!", THREE.REVISION);
+  </script> -->
 </head>
 <body>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.165.0/build/three.module.js",
+        "GLTFLoader": "https://unpkg.com/three@0.165.0/examples/jsm/loaders/GLTFLoader.js"
+      }
+    }
+  </script>
+  <script type="module">
+    import * as THREE from "three";
+    import { GLTFLoader } from "GLTFLoader";
+
+    //export const CTHREE = THREE;
+    window.App = {
+      CTHREE: THREE,
+      CGLTFLoader: GLTFLoader
+    };
+  </script>
+  
   <div class="container">
     <h1>🎓 Mock Interview Assistant</h1>
 
@@ -34,11 +58,11 @@
 
     <div id="promptBox" class="promptBox"></div>
 
-    <div class="avatar-box">
-      <p>🧍 Avatar scene placeholder (3D model to be added later)</p>
+    <!-- <canvas id="avatar-container"></canvas> -->
+    <div id="avatar-container" class="avatar-box">
+      <!-- <p>🧍 Avatar scene placeholder (3D model to be added later)</p> -->
     </div>
   </div>
-
-  <script src="{{ url_for('static', filename='script.js') }}"></script>
+ <script type="module" src="/static/js/script-v2.js"></script>
 </body>
 </html>
