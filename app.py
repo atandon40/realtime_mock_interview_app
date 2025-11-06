@@ -18,6 +18,7 @@ from flask_sock import Sock
 app = Flask(__name__)
 sock = Sock(app)
 clients = set()
+user_clicked_event = asyncio.Event()
 
 print("Registered routes:")
 for rule in app.url_map.iter_rules():
@@ -30,8 +31,6 @@ OUTPUT_SAMPLE_RATE = 24000
 CHANNELS = 1
 FORMAT = pyaudio.paInt16
 CHUNK_SIZE = 1024
-nova_client = ""
-capture_task = ""
 
 @app.route("/")
 def index():
@@ -73,6 +72,7 @@ class SimpleNovaSonic:
     
     async def start_session(self, speech_prompt):
         """Start a new session with Nova Sonic."""
+        print("initializing Nova client...")
         if not self.client:
             self._initialize_client()
             
@@ -146,9 +146,7 @@ class SimpleNovaSonic:
         #     "generally two or three sentences for chatty scenarios."
         #system_prompt = "You are a technical interviewer. Your expertise is in Java programming. The user would be a candidate for a senior developer position. The user and you will engage in a live interview where you would ask Java related questions. Exchange the transcripts like a natural real-time conversation. When the user asks to end the interview provide him the feedback."
         system_prompt = speech_prompt
-        print("-------------")
-        print(system_prompt)
-        print("-------------")
+
         text_input = f'''
         {{
             "event": {{
@@ -175,6 +173,7 @@ class SimpleNovaSonic:
         await self.send_event(text_content_end)
         
         # Start processing responses
+        print("Start processing responses....")
         self.response = asyncio.create_task(self._process_responses())
     
     async def start_audio_input(self):
@@ -265,6 +264,7 @@ class SimpleNovaSonic:
     async def _process_responses(self):
         """Process responses from the stream."""
         try:
+            print("inside process response is_active=", self.is_active)
             while self.is_active:
                 output = await self.stream.await_output()
                 result = await output[1].receive()
@@ -351,18 +351,23 @@ class SimpleNovaSonic:
         )
         #p.get_device_info_by_index(1)
         print("Starting audio capture. Speak into your microphone...")
-        print("Press Enter to stop...")
+        #print("Press Enter to stop...")
         
         await self.start_audio_input()
         
         try:
             while self.is_active:
+                #print("is_active = ", self.is_active)
                 audio_data = stream.read(CHUNK_SIZE, exception_on_overflow=False)
+                #print("audio_data = ", audio_data)
                 await self.send_audio_chunk(audio_data)
                 await asyncio.sleep(0.01)
+            print("exit while loop..")
         except Exception as e:
             print(f"Error capturing audio: {e}")
         finally:
+            #print("in finally is_active = ", self.is_active)
+            #print("user_clicked_event value=", user_clicked_event.is_set())
             stream.stop_stream()
             stream.close()
             p.terminate()
@@ -454,9 +459,8 @@ def broadcast_audio(role, payload):
 #####
 
 async def main1(speech_prompt):
+    print("inside main1 ........")
     # Create Nova Sonic client
-    global nova_client
-    global capture_task
     nova_client = SimpleNovaSonic()
     
     # Start session
@@ -468,37 +472,46 @@ async def main1(speech_prompt):
     # Start audio capture task
     capture_task = asyncio.create_task(nova_client.capture_audio())
     
-    # Wait for user to press Enter to stop
-    await asyncio.get_event_loop().run_in_executor(None, input)
+    print("Waiting for user click...")
+    if user_clicked_event.is_set():
+        print("user_clicked_event is set. Clearing it....")
+        user_clicked_event.clear()
+    await user_clicked_event.wait()  # ⏳ blocks until set()
+    print("User clicked! Continuing execution...")
         
-    # # First cancel the tasks
-    # tasks = []
-    # # if not playback_task.done():
-    # #     tasks.append(playback_task)
-    # if not capture_task.done():
-    #     tasks.append(capture_task)
-    # for task in tasks:
-    #     task.cancel()
-    # if tasks:
-    #     await asyncio.gather(*tasks, return_exceptions=True)
+    # First cancel the tasks
+    tasks = []
+    # if not playback_task.done():
+    #     tasks.append(playback_task)
+    if not capture_task.done():
+        tasks.append(capture_task)
+    for task in tasks:
+        if not task.cancelled():
+            print("cancelling task 2:: ", task)
+            task.cancel()
+    if tasks:
+        print("remaining tasks:: ", tasks)
+        await asyncio.gather(*tasks, return_exceptions=True)
     
-    # # End session
-    # await nova_client.end_session()
-    # nova_client.is_active = False
+    # End session
+    await nova_client.end_session()
+    nova_client.stream.close()
+    nova_client.is_active = False
 
-    # # cancel the response task
-    # if nova_client.response and not nova_client.response.done():
-    #     nova_client.response.cancel()
+    # cancel the response task
+    if nova_client.response and not nova_client.response.done():
+        nova_client.response.cancel()
 
-    print("Session in progress")
+    print("Session closed")
 
 @app.route("/api/start_interview", methods=["POST"])
 def start_interview():
 
-    os.environ['AWS_ACCESS_KEY_ID'] = "your-key"
-    os.environ['AWS_SECRET_ACCESS_KEY'] = "your-key"
-    os.environ['AWS_DEFAULT_REGION'] = "your-region"
-    ##asyncio.run(main1())
+    user_clicked_event.clear()
+
+    os.environ['AWS_ACCESS_KEY_ID'] = ""
+    os.environ['AWS_SECRET_ACCESS_KEY'] = ""
+    os.environ['AWS_DEFAULT_REGION'] = ""
 
     data = request.get_json()
     subject = data.get("subject")
@@ -511,7 +524,6 @@ def start_interview():
     Ask technical and scenario-based questions.\
     Cover topics: {topics if topics else 'core concepts of ' + subject}.\
     Stop when the user says '{end_cue}'.\
-    Provide honest feedback with better answer after every response from user.\
     Keep tone professional and concise.\
     """.strip()
 
@@ -526,30 +538,8 @@ def start_interview():
 def stop_interview():
     print("Interview stopped.")
 
-    global nova_client
-    global capture_task
-    # First cancel the tasks
-    tasks = []
-    # if not playback_task.done():
-    #     tasks.append(playback_task)
-    if not capture_task.done():
-        tasks.append(capture_task)
-    for task in tasks:
-        task.cancel()
-    if tasks:
-        asyncio.gather(*tasks, return_exceptions=True)
+    user_clicked_event.set()  # ✅ unblocks whoever is waiting
     
-    # End session
-    nova_client.end_session()
-    nova_client.is_active = False
-
-    # cancel the response task
-    if nova_client.response and not nova_client.response.done():
-        nova_client.response.cancel()
-
-    print("Session ended")
-    nova_client = ""
-    capture_task = ""
     return jsonify({"status": "stopped"})
 
 
