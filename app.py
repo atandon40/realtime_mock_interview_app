@@ -1,5 +1,5 @@
 import os
-import asyncio
+import asyncio, threading
 import base64
 import json
 import uuid
@@ -19,6 +19,15 @@ app = Flask(__name__)
 sock = Sock(app)
 clients = set()
 user_clicked_event = asyncio.Event()
+
+background_loop = asyncio.new_event_loop()
+
+def run_background_loop(loop):
+    asyncio.set_event_loop(loop)
+    loop.run_forever()
+
+threading.Thread(target=run_background_loop, args=(background_loop,), daemon=True).start()
+
 
 print("Registered routes:")
 for rule in app.url_map.iter_rules():
@@ -529,7 +538,9 @@ def start_interview():
 
     print(f"Generated prompt: {speech_prompt}")
 
-    asyncio.run(main1(speech_prompt=speech_prompt))
+    #asyncio.run(main1(speech_prompt=speech_prompt))
+    # 🚀 Run async function on background loop
+    future = asyncio.run_coroutine_threadsafe(main1(speech_prompt=speech_prompt), background_loop)
 
     return jsonify({"status": "interview started", "prompt": speech_prompt})
 

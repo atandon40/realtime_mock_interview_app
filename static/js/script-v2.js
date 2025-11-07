@@ -42,8 +42,8 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    //statusDiv.textContent = "🎤 Starting interview...";
-    statusDiv.textContent = "🎤 Interview started. Listening...";
+    statusDiv.textContent = "🎤 Starting interview...";
+    //statusDiv.textContent = "🎤 Interview started. Listening...";
     startBtn.disabled = true;
     stopBtn.disabled = false;
 
@@ -55,9 +55,10 @@ document.addEventListener("DOMContentLoaded", () => {
       });
 
       const result = await response.json();
-      promptBox.textContent = "Your interview has ended.\n Thank you for using Mock Interview Assistant.\n We are glad to help you prepare!";
+      //promptBox.textContent = "Your interview has ended.\n Thank you for using Mock Interview Assistant.\n We are glad to help you prepare!";
+      promptBox.textContent = "Welcome to Mock Interview Assistant.\n Your " + level + " level interview on " + subject + " has started.\n Please speak to begin."
       //promptBox.textContent = "Prompt:\n" + result.prompt;
-      //statusDiv.textContent = "🎤 Interview started. Listening 11...";
+      statusDiv.textContent = "🎤 Interview started. Listening 11...";
     } catch (err) {
       console.error(err);
       statusDiv.textContent = "❌ Error starting interview.";
@@ -72,6 +73,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       await fetch("/api/stop_interview", { method: "POST" });
       statusDiv.textContent = "🛑 Interview stopped.";
+      promptBox.textContent = "Your interview has ended.\n Thank you for using Mock Interview Assistant.\n We are glad to help you prepare!";
     } catch (err) {
       console.error(err);
       statusDiv.textContent = "❌ Error stopping interview.";
