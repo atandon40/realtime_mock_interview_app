@@ -26,8 +26,12 @@ document.addEventListener("DOMContentLoaded", () => {
   let mouthValue = 0;
   let mouthOpenValue = 0;
   let smileValue = 0;
+  let ws;
 
   startBtn.addEventListener("click", async () => {
+    openWebsocket();
+    startAudioStream(ws);
+    await initMic();
     const subject = document.getElementById("subject").value.trim();
     const level = document.getElementById("level").value;
     const topics = document.getElementById("topics").value.trim();
@@ -38,8 +42,8 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    //statusDiv.textContent = "🎤 Starting interview...";
-    statusDiv.textContent = "🎤 Interview started. Listening...";
+    statusDiv.textContent = "🎤 Starting interview...";
+    //statusDiv.textContent = "🎤 Interview started. Listening...";
     startBtn.disabled = true;
     stopBtn.disabled = false;
 
@@ -51,8 +55,10 @@ document.addEventListener("DOMContentLoaded", () => {
       });
 
       const result = await response.json();
-      promptBox.textContent = "Prompt:\n" + result.prompt;
-      statusDiv.textContent = "🎤 Interview started. Listening...";
+      //promptBox.textContent = "Your interview has ended.\n Thank you for using Mock Interview Assistant.\n We are glad to help you prepare!";
+      promptBox.textContent = "Welcome to Mock Interview Assistant.\n Your " + level + " level interview on " + subject + " has started.\n Please speak to begin."
+      //promptBox.textContent = "Prompt:\n" + result.prompt;
+      statusDiv.textContent = "🎤 Interview started. Listening 11...";
     } catch (err) {
       console.error(err);
       statusDiv.textContent = "❌ Error starting interview.";
@@ -63,8 +69,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
   stopBtn.addEventListener("click", async () => {
     try {
+      await endMic();
+
       await fetch("/api/stop_interview", { method: "POST" });
       statusDiv.textContent = "🛑 Interview stopped.";
+      promptBox.textContent = "Your interview has ended.\n Thank you for using Mock Interview Assistant.\n We are glad to help you prepare!";
     } catch (err) {
       console.error(err);
       statusDiv.textContent = "❌ Error stopping interview.";
@@ -72,27 +81,75 @@ document.addEventListener("DOMContentLoaded", () => {
       startBtn.disabled = false;
       stopBtn.disabled = true;
     }
+
+    closeWebSocket();
+    container.removeChild(renderer.domElement);
   });
 
-  const ws = new WebSocket(`ws://${location.host}/transcripts`);
-    ws.onopen = () => {
-    console.log("✅ Connected to WebSocket server");
-    };
+  function openWebsocket(){
+    ws = new WebSocket(`ws://${location.host}/transcripts`);
+        ws.onopen = () => {
+        console.log("✅ Connected to WebSocket server");
+        };
 
-    ws.onerror = (err) => {
-        console.error("❌ WebSocket error:", err.msg);
-    };
+        ws.onerror = (err) => {
+            console.error("❌ WebSocket error:", err.msg);
+        };
 
-    ws.onclose = () => {
-        console.log("⚠️ WebSocket closed");
-    };
+        ws.onclose = () => {
+            console.log("⚠️ WebSocket closed");
+        };
+  }
 
-  function setMicEnabled(enabled) {
-      const stream = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-      if (!stream) return;
-      stream.getAudioTracks().forEach(track => (track.enabled = enabled));
-      //console.log(`Mic ${enabled ? "unmuted" : "muted"}`);
+  function closeWebSocket(){
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.close(1000, 'Normal Closure'); // Example with code and reason
+    } else {
+      console.warn('WebSocket is not open, cannot close gracefully.');
     }
+  }
+  
+
+  let micStream = null;
+  let micEnabled = true;
+  let isPlaybackActive = false;   // New flag
+  let playbackTimeout = null;
+  let reenableTimeout = null;
+  
+  function disableMic() {
+    console.log('Disabling mic micEnabled', micEnabled);
+    console.log('Disabling mic micStream', micStream);
+    if (!micStream || !micEnabled) return;
+    micStream.getTracks().forEach(track => (track.enabled = false));
+    micEnabled = false;
+    console.log("🎙️ Microphone disabled during playback");
+  }
+
+function enableMic() {
+    if (!micStream || micEnabled) return;
+    micStream.getTracks().forEach(track => (track.enabled = true));
+    micEnabled = true;
+    console.log("🎙️ Microphone re-enabled after playback");
+  }
+
+async function initMic() {
+  if (micStream) {
+    console.log('micStream already exists. Killing it.')
+    micStream.getTracks().forEach(track => track.stop());
+  }
+  console.log('micStream', micStream)
+  micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  console.log("🎙️ Microphone ready");
+} 
+
+async function endMic() {
+  if (micStream) {
+    console.log('micStream exists. Killing it.')
+    micStream.getTracks().forEach(track => track.stop());
+  }
+  micStream = null;
+  console.log('micStream ended', micStream)
+} 
 
   function base64ToFloat32Array(base64) {
       // 1️⃣ Decode base64 → binary string
@@ -132,9 +189,11 @@ document.addEventListener("DOMContentLoaded", () => {
       const floatArray = base64ToFloat32Array(base64Chunk);
       if (floatArray.length === 0) return;
 
-      // Mute mic while model audio plays
-      //setMicEnabled(false);
-      isPlayingTTS = true;
+      // Mark playback as active and disable mic once
+      if (!isPlaybackActive) {
+        isPlaybackActive = true;
+        disableMic();
+      }
 
       const buffer = audioContext.createBuffer(1, floatArray.length, audioContext.sampleRate);
       buffer.copyToChannel(floatArray, 0);
@@ -144,18 +203,26 @@ document.addEventListener("DOMContentLoaded", () => {
       source.connect(analyser);
       source.connect(audioContext.destination);
 
-      // Resume context if needed
-      //if (audioContext.state === "suspended") await audioContext.resume();
-
-      // source.onended = () => {
-      //   isPlayingTTS = false;
-      //   //setMicEnabled(true);
-      //   //console.log("Playback finished, mic re-enabled");
-      // };
+      // Keep playhead aligned
+      // if (audioContext.currentTime > playhead - 0.1) {
+      //   playhead = audioContext.currentTime;
+      // }
 
       // Schedule start so chunks play back-to-back
       source.start(playhead);
       playhead += buffer.duration;
+
+      // Cancel any previous "re-enable mic" timer
+      if (reenableTimeout) clearTimeout(reenableTimeout);
+        // Each time we get a chunk, reset the “silence timeout”
+      // so mic only re-enables after all chunks are done
+      // Schedule mic re-enable *after the last chunk finishes*
+      const delay = (playhead - audioContext.currentTime) * 1000 + 200; // +200ms buffer
+      reenableTimeout = setTimeout(() => {
+        console.log("🎧 All LLM audio finished — re-enabling mic");
+        isPlaybackActive = false;
+        enableMic();
+      }, delay);
     }
 
   function animate() {
@@ -273,7 +340,7 @@ document.addEventListener("DOMContentLoaded", () => {
         };
     }
 
-startAudioStream(ws);
+//startAudioStream(ws);
 
 
 
